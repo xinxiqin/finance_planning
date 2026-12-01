@@ -1,33 +1,81 @@
+import { PageHeader, Card, Callout, formatCurrency, formatPercent } from "./ui.jsx";
+import { useTaxBrackets } from "./taxData.js";
+
+function BracketSummary() {
+  const { data } = useTaxBrackets();
+  if (!data) return <p className="muted small">Loading brackets…</p>;
+
+  const year = Object.keys(data).sort().pop();
+  const single = data[year].s || [];
+  const joint = data[year].mj || [];
+  const range = (b) => (Number.isFinite(b.to) ? `${formatCurrency(b.from)} – ${formatCurrency(b.to)}` : `Over ${formatCurrency(b.from)}`);
+
+  return (
+    <>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Rate</th>
+              <th>Single</th>
+              <th>Married filing jointly</th>
+            </tr>
+          </thead>
+          <tbody>
+            {single.map((b, i) => (
+              <tr key={b.rate} className={b.rate === 0.12 ? "is-active" : ""}>
+                <td>{formatPercent(b.rate, 0)}</td>
+                <td className="tabular">{range(b)}</td>
+                <td className="tabular">{joint[i] ? range(joint[i]) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="small muted" style={{ margin: "10px 0 0" }}>
+        {year} taxable income. Try your own numbers in the <a href="#/TaxCalculator">tax calculator</a>.
+      </p>
+    </>
+  );
+}
+
 function IRAStrategy() {
   return (
-    <div style={{ height: "80vh", width: "100%" }}>
-      <h2 className="text-xl font-bold mb-4">IRA/401K Distribution Considerations</h2>
-      <h3 className="text-xl font-bold mb-4">Tax Brackets</h3>
-      <ul>
-        <li>10%: Up to $9,950</li>
-        <li>12%: $9,951 to $40,525</li>
-        <li>22%: $40,526 to $86,375</li>
-        <li>24%: $86,376 to $164,925</li>
-        <li>32%: $164,926 to $209,425</li>
-        <li>35%: $209,426 to $523,600</li>
-        <li>37%: Over $523,600</li>
-      </ul>
-      <h3 className="text-xl font-bold mb-4">Understand RMDs</h3>
-      <p>Required Minimum Distributions (RMDs) must be taken from traditional IRAs and 401(k)s starting at age 72.
-        Required Minimum Distributions (RMDs) from retirement accounts are calculated by dividing the prior year-end 
-        fair market value of the account by a life expectancy factor published by the IRS. This factor is determined 
-        based on the account holder's age (or the age of the beneficiary for inherited accounts) 
-        and the applicable IRS life expectancy table.
-      </p>
+    <div>
+      <PageHeader eyebrow="Retirement · Strategy" title="IRA / 401(k) distributions">
+        Plan withdrawals and Roth conversions around the tax brackets before required minimum
+        distributions begin.
+      </PageHeader>
 
-      <div style={{ height: '600px' }}>
-        <img src="/pics/uniform_lifetime_table.png" alt="uniform lifetime table" width="600" />
-        
+      <div className="grid grid-2" style={{ marginBottom: 20 }}>
+        <Card title="Tax brackets">
+          <BracketSummary />
+        </Card>
+
+        <Card title="Understand RMDs">
+          <p>
+            Required Minimum Distributions must be taken from traditional IRAs and 401(k)s starting
+            at <strong>age 73</strong> (75 for those born in 1960 or later).
+          </p>
+          <p>
+            Each year's RMD = prior year-end account balance ÷ a life-expectancy factor from the
+            IRS table for your age (or your beneficiary's age for inherited accounts).
+          </p>
+          <Callout icon="💡">
+            Filling lower brackets with Roth conversions before RMDs begin shrinks future RMDs. From
+            age 70½, QCDs can satisfy RMDs tax-free.
+          </Callout>
+        </Card>
       </div>
 
-
+      <Card title="IRS Uniform Lifetime Table" className="figure-card" >
+        <figure className="figure" style={{ margin: 0 }}>
+          <img src={`${process.env.PUBLIC_URL || ""}/pics/uniform_lifetime_table.png`} alt="IRS Uniform Lifetime Table of distribution periods by age" style={{ maxWidth: 640 }} />
+          <figcaption>Distribution period by age, used by most account owners to calculate RMDs.</figcaption>
+        </figure>
+      </Card>
     </div>
   );
 }
-export default IRAStrategy;
 
+export default IRAStrategy;

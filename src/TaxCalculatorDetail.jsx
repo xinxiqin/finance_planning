@@ -1,114 +1,79 @@
-import React, { useState, useEffect } from 'react';
-import Papa from 'papaparse';
+import React, { useState } from "react";
+import { Card, Field, MoneyInput, Stat, Callout, formatCurrency, formatPercent } from "./ui.jsx";
+import { FILING_STATUSES, STANDARD_DEDUCTION, computeTax } from "./taxData.js";
+import TaxBracketTable from "./TaxBracketTable.jsx";
 
-function TaxCalculatorDetail() {
-  const [brackets, setBrackets] = useState([]);
-  const [year, setYear] = useState('');
-  const [status, setStatus] = useState('');
-  const [income, setIncome] = useState('');
-  const [taxDue, setTaxDue] = useState(null);
+function TaxCalculatorDetail({ brackets }) {
+  const years = Object.keys(brackets).sort().reverse();
+  const [year, setYear] = useState(years[0]);
+  const [status, setStatus] = useState("mj");
+  const [income, setIncome] = useState("120000");
+  const [applyDeduction, setApplyDeduction] = useState(true);
 
-  // 1) Load and parse CSV once
-  useEffect(() => {
-    Papa.parse('/tax_brackets.csv', {
-      header: true,
-      download: true,
-      skipEmptyLines: true,
-      complete: (results) => {
-        // Convert numeric fields
-        const data = results.data.map((d) => ({
-          year: d.year,
-          file_status: d.file_status.trim(),
-          taxable_income: parseFloat(d.taxable_income),
-          tax_rate: parseFloat(d.tax_rate),
-        }));
-        setBrackets(data);
-      },
-    });
-  }, []);
-
-  // 3) Progressive tax calculation
-  const calculateTax = () => {
-    const userIncome = parseFloat(income);
-    if (isNaN(userIncome)) {
-      setTaxDue('–');
-      return;
-    }
-
-    // Filter & sort the brackets for the chosen year/status
-    const tier = brackets
-      .filter((b) => b.year === year && b.file_status === status)
-      .sort((a, b) => a.taxable_income - b.taxable_income);
-
-    let remaining = userIncome;
-    let totalTax = 0;
-
-    for (let i = 0; i < tier.length; i++) {
-      const { taxable_income: threshold, tax_rate: rate } = tier[i];
-      const nextThreshold =
-        i + 1 < tier.length ? tier[i + 1].taxable_income : Infinity;
-
-      if (remaining > threshold) {
-        const amountInThisBracket = Math.min(remaining, nextThreshold) - threshold;
-        totalTax += amountInThisBracket * rate;
-      } else {
-        break;
-      }
-    }
-
-    setTaxDue(totalTax);
-  };
+  const tiers = brackets[year]?.[status] || [];
+  const gross = Math.max(0, Number(income) || 0);
+  const deduction = applyDeduction ? STANDARD_DEDUCTION[year]?.[status] ?? 0 : 0;
+  const taxable = Math.max(0, gross - deduction);
+  const { total, breakdown, marginal } = computeTax(taxable, tiers);
+  const effective = gross > 0 ? total / gross : 0;
 
   return (
-    <div style={{ maxWidth: 400, margin: '0 auto', fontFamily: 'sans-serif' }}>
-      <h2>Federal Tax Calculator</h2>
+    <div className="layout-sidebar">
+      <Card title="Your situation">
+        <div className="form">
+          <Field label="Tax year">
+            <div className="segmented">
+              {years.map((y) => (
+                <button key={y} className={y === year ? "is-selected" : ""} onClick={() => setYear(y)}>
+                  {y}
+                </button>
+              ))}
+            </div>
+          </Field>
 
-      <div style={{ marginBottom: 12 }}>
-        <label>
-          Year:{' '}
-          <input
-            type="text"
-            value={year}
-            onChange={(e) => setYear(e.target.value)}
-            placeholder="e.g. 2024"
-          />
-        </label>
-      </div>
+          <Field label="Filing status">
+            <select className="select" value={status} onChange={(e) => setStatus(e.target.value)}>
+              {Object.entries(FILING_STATUSES).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
 
-      <div style={{ marginBottom: 12 }}>
-        <label>
-          Filing status:{' '}
-          <input
-            type="text"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            placeholder="e.g. single"
-          />
-        </label>
-      </div>
+          <Field label={applyDeduction ? "Income (before deduction)" : "Taxable income"}>
+            <MoneyInput value={income} onChange={setIncome} step="1000" placeholder="e.g. 85000" />
+          </Field>
 
-      <div style={{ marginBottom: 12 }}>
-        <label>
-          Taxable income:{' '}
-          <input
-            type="number"
-            value={income}
-            onChange={(e) => setIncome(e.target.value)}
-            placeholder="e.g. 85000"
-          />
-        </label>
-      </div>
-
-      <button onClick={calculateTax}>Calculate Tax</button>
-
-      {taxDue !== null && (
-        <div style={{ marginTop: 16, fontSize: 18 }}>
-          <strong>Tax Due:</strong>{' '}
-          {typeof taxDue === 'number'
-            ? '$' + taxDue.toLocaleString(undefined, { maximumFractionDigits: 2 })
-            : taxDue}
+          <label className="small" style={{ display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={applyDeduction}
+              onChange={(e) => setApplyDeduction(e.target.checked)}
+              style={{ accentColor: "var(--brand)" }}
+            />
+            Subtract the standard deduction
+            {STANDARD_DEDUCTION[year] && <span className="muted">({formatCurrency(STANDARD_DEDUCTION[year][status])})</span>}
+          </label>
         </div>
-      )}
+      </Card>
+
+      <div className="stack">
+        <div className="stats">
+          <Stat label="Federal tax" value={formatCurrency(total)} highlight />
+          <Stat label="Effective rate" value={formatPercent(effective)} />
+          <Stat label="Marginal rate" value={formatPercent(marginal, 0)} />
+          <Stat label="Taxable income" value={formatCurrency(taxable)} />
+        </div>
+
+        <Card title="Bracket breakdown" aside={<span className="badge">{FILING_STATUSES[status]} · {year}</span>}>
+          <TaxBracketTable rows={breakdown} marginal={marginal} />
+        </Card>
+
+        <Callout tone="warn" icon="⚠️">
+          Ordinary-income brackets only. Capital gains, credits, AMT and state tax are not included.
+        </Callout>
+      </div>
     </div>
   );
 }

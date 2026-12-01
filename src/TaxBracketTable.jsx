@@ -1,63 +1,51 @@
-import React, { useEffect, useState } from "react";
-import Papa from "papaparse";
+import { formatCurrency, formatPercent } from "./ui.jsx";
 
-const TaxBracketTable = () => {
-  const [data, setData] = useState([]);
-
-  useEffect(() => {
-    Papa.parse("/tax_bracket.csv", {
-      header: true,
-      download: true,
-      complete: (results) => {
-        const cleanedData = results.data.filter(row => row.year); // remove blank rows
-        setData(cleanedData);
-      }
-    });
-  }, []);
-
-  const tableStyle = {
-    borderCollapse: "collapse",
-    width: "100%",
-  };
-
-  const cellStyle = {
-    border: "1px solid #ddd",
-    padding: "8px",
-    textAlign: "left"
-  };
-
-  const headerStyle = {
-    ...cellStyle,
-    backgroundColor: "#f2f2f2",
-    fontWeight: "bold"
-  };
+// Shows each bracket's range and, when `taxed` is present, how much income
+// falls in it and the resulting tax.
+function TaxBracketTable({ rows, marginal }) {
+  const withIncome = rows.some((r) => r.taxed !== undefined);
+  const maxTaxed = Math.max(1, ...rows.map((r) => r.taxed || 0));
 
   return (
-    <div>
-      <h2>Tax Brackets</h2>
-      <table style={tableStyle}>
+    <div className="table-wrap">
+      <table className="table">
         <thead>
           <tr>
-            <th style={headerStyle}>Year</th>
-            <th style={headerStyle}>Status</th>
-            <th style={headerStyle}>Taxable Income</th>
-            <th style={headerStyle}>Tax Rate</th>
+            <th>Rate</th>
+            <th>Taxable income range</th>
+            {withIncome && (
+              <>
+                <th className="num">Income in bracket</th>
+                <th style={{ width: "22%" }} aria-label="Share" />
+                <th className="num">Tax</th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
-          {data.map((row, idx) => (
-            <tr key={idx}>
-              <td style={cellStyle}>{row.year}</td>
-              <td style={cellStyle}>{row.file_status}</td>
-              <td style={cellStyle}> {row.taxable_income? Number(row.taxable_income).toLocaleString(): ''}</td>
-              
-              <td style={cellStyle}>{row.tax_rate}</td>
+          {rows.map((r) => (
+            <tr key={r.rate} className={withIncome ? (r.rate === marginal ? "is-active" : r.taxed ? "" : "is-dim") : ""}>
+              <td>{formatPercent(r.rate, 0)}</td>
+              <td className="tabular">
+                {formatCurrency(r.from)} – {Number.isFinite(r.to) ? formatCurrency(r.to) : "and up"}
+              </td>
+              {withIncome && (
+                <>
+                  <td className="num">{formatCurrency(r.taxed)}</td>
+                  <td>
+                    <div className="bar-track">
+                      <div className="bar-fill" style={{ width: `${(r.taxed / maxTaxed) * 100}%` }} />
+                    </div>
+                  </td>
+                  <td className="num">{formatCurrency(r.tax)}</td>
+                </>
+              )}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
   );
-};
+}
 
 export default TaxBracketTable;
